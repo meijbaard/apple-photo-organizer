@@ -1,0 +1,24 @@
+# Persoonlijke data — niet in git
+data/confirmed_locations.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Lokale Claude-instellingen
+.claude/settings.local.json

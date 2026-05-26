@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<title>Foto Organiseer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; background: #f5f5f7; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+/* Header */
+header { background: #1d1d1f; color: white; padding: 0 20px; height: 48px; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+header h1 { font-size: 15px; font-weight: 600; letter-spacing: -0.2px; }
+.header-stats { font-size: 12px; color: #86868b; margin-left: auto; }
+
+/* Layout */
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* Sidebar */
+.sidebar { width: 300px; background: white; border-right: 1px solid #e5e5e5; display: flex; flex-direction: column; flex-shrink: 0; }
+.sidebar-header { padding: 14px 16px 10px; border-bottom: 1px solid #f0f0f0; }
+.sidebar-header h2 { font-size: 12px; font-weight: 600; color: #86868b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px; }
+.filter-tabs { display: flex; gap: 4px; }
+.filter-tab { padding: 4px 10px; font-size: 12px; border-radius: 12px; border: 1px solid #e0e0e0; background: white; cursor: pointer; color: #555; transition: all 0.1s; }
+.filter-tab.active { background: #1d1d1f; color: white; border-color: #1d1d1f; }
+
+.album-list { flex: 1; overflow-y: auto; }
+.album-item { padding: 10px 16px; border-bottom: 1px solid #f5f5f5; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.1s; }
+.album-item:hover { background: #f9f9f9; }
+.album-item.selected { background: #eef3fc; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.dot-pending { background: #d5d5d5; }
+.dot-confirmed { background: #34c759; }
+.dot-skipped { background: #ff9500; }
+.album-meta { flex: 1; min-width: 0; }
+.album-name { font-size: 13px; font-weight: 500; color: #1d1d1f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.album-count { font-size: 11px; color: #86868b; margin-top: 1px; }
+
+/* Detail panel */
+.detail { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.detail-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: #86868b; font-size: 14px; }
+
+.detail-header { padding: 18px 24px 14px; border-bottom: 1px solid #e5e5e5; background: white; flex-shrink: 0; }
+.detail-title { font-size: 18px; font-weight: 600; color: #1d1d1f; margin-bottom: 3px; }
+.detail-subtitle { font-size: 13px; color: #86868b; }
+
+#map { height: 260px; flex-shrink: 0; z-index: 0; }
+
+.detail-body { flex: 1; overflow-y: auto; padding: 20px 24px; background: white; display: flex; flex-direction: column; gap: 14px; }
+
+.suggestion-box { background: #f5f5f7; border-radius: 10px; padding: 12px 14px; }
+.box-label { font-size: 11px; font-weight: 600; color: #86868b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+
+.geo-result { padding: 8px 12px; border: 1.5px solid #e5e5e5; border-radius: 8px; margin-bottom: 6px; cursor: pointer; transition: all 0.1s; }
+.geo-result:last-child { margin-bottom: 0; }
+.geo-result:hover { border-color: #c0c0c0; }
+.geo-result.active { border-color: #0071e3; background: #f0f7ff; }
+.geo-result-name { font-size: 13px; color: #1d1d1f; }
+.geo-result-coords { font-size: 11px; color: #86868b; margin-top: 2px; }
+
+.search-row { display: flex; gap: 8px; }
+.search-input { flex: 1; padding: 8px 12px; border: 1.5px solid #e0e0e0; border-radius: 8px; font-size: 13px; outline: none; transition: border-color 0.1s; }
+.search-input:focus { border-color: #0071e3; }
+.search-btn { padding: 8px 16px; background: #f5f5f7; border: 1.5px solid #e0e0e0; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; }
+.search-btn:hover { background: #e8e8ed; }
+
+.action-row { display: flex; gap: 10px; padding-top: 4px; }
+.btn { padding: 10px 22px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; border: none; transition: opacity 0.1s; }
+.btn-confirm { background: #0071e3; color: white; }
+.btn-confirm:hover:not(:disabled) { background: #0066cc; }
+.btn-confirm:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-skip { background: #f5f5f7; color: #1d1d1f; border: 1.5px solid #e0e0e0; }
+.btn-skip:hover { background: #e5e5ea; }
+
+/* Loading */
+.loading-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px; color: #86868b; font-size: 13px; }
+.spinner { width: 28px; height: 28px; border: 2.5px solid #e5e5e5; border-top-color: #0071e3; border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Foto Organiseer — Locaties</h1>
+    <div class="header-stats" id="headerStats"></div>
+</header>
+
+<div class="main">
+    <div class="sidebar">
+        <div class="sidebar-header">
+            <h2>Albums zonder GPS</h2>
+            <div class="filter-tabs">
+                <button class="filter-tab active" data-filter="all">Alle</button>
+                <button class="filter-tab" data-filter="pending">Te doen</button>
+                <button class="filter-tab" data-filter="confirmed">Bevestigd</button>
+                <button class="filter-tab" data-filter="skipped">Overgeslagen</button>
+            </div>
+        </div>
+        <div class="album-list" id="albumList">
+            <div class="loading-state"><div class="spinner"></div>Bibliotheek laden…</div>
+        </div>
+    </div>
+
+    <div class="detail" id="detail">
+        <div class="detail-empty">Selecteer een album uit de lijst</div>
+    </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+let albums = [];
+let currentFilter = 'all';
+let selectedTitle = null;
+let leafletMap = null;
+let leafletMarker = null;
+let pickedLocation = null;
+
+// ---------------------------------------------------------------------------
+// Opstarten: wacht tot bibliotheek geladen is
+// ---------------------------------------------------------------------------
+async function pollStatus() {
+    try {
+        const r = await fetch('/api/status');
+        const d = await r.json();
+        if (d.loading) { setTimeout(pollStatus, 1200); return; }
+        if (d.error) {
+            document.getElementById('albumList').innerHTML =
+                `<div style="padding:16px;color:#ff3b30;font-size:13px;">
+                    <strong>Fout:</strong> ${d.error}<br><br>
+                    Controleer of Terminal volledige schijftoegang heeft in Systeeminstellingen → Privacy &amp; Beveiliging.
+                </div>`;
+            return;
+        }
+        loadAlbums();
+    } catch (e) { setTimeout(pollStatus, 1200); }
+}
+
+async function loadAlbums() {
+    const r = await fetch('/api/albums');
+    const d = await r.json();
+    if (d.loading) { setTimeout(loadAlbums, 1000); return; }
+    albums = d;
+    updateStats();
+    renderList();
+}
+
+// ---------------------------------------------------------------------------
+// Sidebar
+// ---------------------------------------------------------------------------
+function updateStats() {
+    const confirmed = albums.filter(a => a.status === 'confirmed').length;
+    const pending = albums.filter(a => a.status === 'pending').length;
+    const totalPhotos = albums.filter(a => a.status === 'confirmed')
+        .reduce((s, a) => s + a.without_gps, 0);
+    document.getElementById('headerStats').textContent =
+        `${confirmed} bevestigd (${totalPhotos.toLocaleString('nl')} foto's) · ${pending} te doen`;
+}
+
+function renderList() {
+    const visible = currentFilter === 'all'
+        ? albums
+        : albums.filter(a => a.status === currentFilter);
+
+    if (visible.length === 0) {
+        document.getElementById('albumList').innerHTML =
+            '<div style="padding:14px 16px;color:#86868b;font-size:13px;">Geen albums</div>';
+        return;
+    }
+
+    document.getElementById('albumList').innerHTML = visible.map(a => `
+        <div class="album-item ${a.title === selectedTitle ? 'selected' : ''}"
+             data-title="${escAttr(a.title)}">
+            <div class="dot dot-${a.status}"></div>
+            <div class="album-meta">
+                <div class="album-name">${escHtml(a.title)}</div>
+                <div class="album-count">${a.without_gps} zonder GPS · ${a.total} totaal</div>
+            </div>
+        </div>
+    `).join('');
+}
+
+document.getElementById('albumList').addEventListener('click', e => {
+    const item = e.target.closest('.album-item');
+    if (item) openAlbum(item.dataset.title);
+});
+
+document.querySelector('.filter-tabs').addEventListener('click', e => {
+    const tab = e.target.closest('.filter-tab');
+    if (!tab) return;
+    currentFilter = tab.dataset.filter;
+    document.querySelectorAll('.filter-tab').forEach(t =>
+        t.classList.toggle('active', t.dataset.filter === currentFilter));
+    renderList();
+});
+
+// ---------------------------------------------------------------------------
+// Detail panel
+// ---------------------------------------------------------------------------
+async function openAlbum(title) {
+    selectedTitle = title;
+    renderList();
+
+    const album = albums.find(a => a.title === title);
+    if (!album) return;
+
+    // Destroy old map
+    if (leafletMap) { leafletMap.remove(); leafletMap = null; leafletMarker = null; }
+    pickedLocation = null;
+
+    document.getElementById('detail').innerHTML = `
+        <div class="detail-header">
+            <div class="detail-title">${escHtml(title)}</div>
+            <div class="detail-subtitle">${album.without_gps} foto's zonder GPS · ${album.total} totaal</div>
+        </div>
+        <div id="map"></div>
+        <div class="detail-body">
+            <div id="geoArea">
+                <div class="loading-state" style="padding:8px 0"><div class="spinner"></div>Locatie zoeken…</div>
+            </div>
+            <div>
+                <div class="box-label" style="margin-bottom:8px">Andere locatie zoeken</div>
+                <div class="search-row">
+                    <input class="search-input" id="searchInput" type="text"
+                           placeholder="Bijv. Parijs, Efteling, Winterberg…"
+                           value="${escAttr(cleanQuery(title))}">
+                    <button class="search-btn" id="searchBtn">Zoek</button>
+                </div>
+                <div id="searchResults" style="margin-top:8px"></div>
+            </div>
+            <div class="action-row">
+                <button class="btn btn-confirm" id="confirmBtn" disabled>Bevestigen</button>
+                <button class="btn btn-skip" id="skipBtn">Overslaan</button>
+            </div>
+        </div>
+    `;
+
+    // Init Leaflet
+    leafletMap = L.map('map', { zoomControl: true }).setView([52.2, 5.3], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>'
+    }).addTo(leafletMap);
+
+    // Events
+    document.getElementById('searchBtn').addEventListener('click', doSearch);
+    document.getElementById('searchInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') doSearch();
+    });
+    document.getElementById('confirmBtn').addEventListener('click', confirmLocation);
+    document.getElementById('skipBtn').addEventListener('click', skipAlbum);
+
+    // Klik op kaart = handmatig een punt kiezen
+    leafletMap.on('click', e => {
+        setLocation(e.latlng.lat, e.latlng.lng, `${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)} (handmatig)`);
+        document.querySelectorAll('.geo-result').forEach(el => el.classList.remove('active'));
+    });
+
+    // Auto-geocode
+    const r = await fetch(`/api/geocode?q=${encodeURIComponent(title)}`);
+    const d = await r.json();
+    renderGeoResults(d.results || [], d.query || title);
+}
+
+function renderGeoResults(results, query) {
+    const area = document.getElementById('geoArea');
+    if (results.length === 0) {
+        area.innerHTML = `<div style="color:#86868b;font-size:13px;">Geen resultaat voor "<em>${escHtml(query)}</em>" — zoek hieronder.</div>`;
+        return;
+    }
+    area.innerHTML = `
+        <div class="suggestion-box">
+            <div class="box-label">Gevonden voor "${escHtml(query)}"</div>
+            ${results.slice(0, 3).map((r, i) => `
+                <div class="geo-result ${i === 0 ? 'active' : ''}"
+                     data-lat="${r.lat}" data-lon="${r.lon}"
+                     data-name="${escAttr(r.display_name)}">
+                    <div class="geo-result-name">${escHtml(shortName(r.display_name))}</div>
+                    <div class="geo-result-coords">${parseFloat(r.lat).toFixed(4)}, ${parseFloat(r.lon).toFixed(4)}</div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+
+    area.querySelectorAll('.geo-result').forEach(el => {
+        el.addEventListener('click', () => {
+            area.querySelectorAll('.geo-result').forEach(e => e.classList.remove('active'));
+            el.classList.add('active');
+            setLocation(parseFloat(el.dataset.lat), parseFloat(el.dataset.lon), el.dataset.name);
+        });
+    });
+
+    // Auto-selecteer eerste resultaat
+    const first = results[0];
+    setLocation(parseFloat(first.lat), parseFloat(first.lon), first.display_name);
+}
+
+async function doSearch() {
+    const q = document.getElementById('searchInput').value.trim();
+    if (!q) return;
+    document.getElementById('searchResults').innerHTML =
+        '<div class="loading-state" style="padding:6px 0"><div class="spinner"></div></div>';
+
+    const r = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
+    const d = await r.json();
+    const results = d.results || [];
+    const container = document.getElementById('searchResults');
+
+    if (results.length === 0) {
+        container.innerHTML = '<div style="color:#86868b;font-size:13px;padding:6px 0">Niets gevonden</div>';
+        return;
+    }
+
+    container.innerHTML = results.slice(0, 4).map(r => `
+        <div class="geo-result"
+             data-lat="${r.lat}" data-lon="${r.lon}"
+             data-name="${escAttr(r.display_name)}">
+            <div class="geo-result-name">${escHtml(shortName(r.display_name))}</div>
+            <div class="geo-result-coords">${parseFloat(r.lat).toFixed(4)}, ${parseFloat(r.lon).toFixed(4)}</div>
+        </div>
+    `).join('');
+
+    container.querySelectorAll('.geo-result').forEach(el => {
+        el.addEventListener('click', () => {
+            container.querySelectorAll('.geo-result').forEach(e => e.classList.remove('active'));
+            document.querySelectorAll('#geoArea .geo-result').forEach(e => e.classList.remove('active'));
+            el.classList.add('active');
+            setLocation(parseFloat(el.dataset.lat), parseFloat(el.dataset.lon), el.dataset.name);
+        });
+    });
+}
+
+function setLocation(lat, lon, name) {
+    pickedLocation = { lat, lon, name };
+    if (leafletMarker) leafletMap.removeLayer(leafletMarker);
+    leafletMarker = L.marker([lat, lon]).addTo(leafletMap);
+    leafletMap.setView([lat, lon], 10);
+    document.getElementById('confirmBtn').disabled = false;
+}
+
+// ---------------------------------------------------------------------------
+// Bevestigen / overslaan
+// ---------------------------------------------------------------------------
+async function confirmLocation() {
+    if (!pickedLocation || !selectedTitle) return;
+    const btn = document.getElementById('confirmBtn');
+    btn.disabled = true;
+    btn.textContent = 'Opslaan…';
+
+    await fetch('/api/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            album: selectedTitle,
+            lat: pickedLocation.lat,
+            lon: pickedLocation.lon,
+            name: pickedLocation.name,
+        }),
+    });
+
+    const album = albums.find(a => a.title === selectedTitle);
+    if (album) album.status = 'confirmed';
+    updateStats();
+    renderList();
+    goToNextPending();
+}
+
+async function skipAlbum() {
+    await fetch('/api/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ album: selectedTitle, skip: true }),
+    });
+
+    const album = albums.find(a => a.title === selectedTitle);
+    if (album) album.status = 'skipped';
+    updateStats();
+    renderList();
+    goToNextPending();
+}
+
+function goToNextPending() {
+    const next = albums.find(a => a.status === 'pending');
+    if (next) openAlbum(next.title);
+    else {
+        document.getElementById('detail').innerHTML =
+            '<div class="detail-empty">Alle albums verwerkt!</div>';
+        selectedTitle = null;
+        renderList();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hulpfuncties
+// ---------------------------------------------------------------------------
+function cleanQuery(title) {
+    return title
+        .replace(/\b\d{4}\b/g, '')
+        .replace(/\b(mei|september|oktober|F1|Tour|Vakantie|Weekendje|Weekend|Vrijgezellenfeest|Solexrace|Feestje|Trouwerij|Afscheidsrit|Reünie)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function shortName(displayName) {
+    return displayName.split(',').slice(0, 3).join(', ');
+}
+
+function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function escAttr(s) {
+    return String(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+pollStatus();
+</script>
+</body>
+</html>
