@@ -1,5 +1,6 @@
 # Persoonlijke data — niet in git
 data/confirmed_locations.json
+data/voortgang.json
 
 # Python
 __pycache__/

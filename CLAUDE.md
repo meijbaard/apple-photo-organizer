@@ -14,11 +14,12 @@ Toolset om een Apple Foto's-bibliotheek (iCloud) te verrijken met metadata, zoda
 | `app.py` | Flask-webserver (poort 5001): toont albums zonder GPS, zoekt locaties via Nominatim, slaat keuze op in `data/confirmed_locations.json` |
 | `templates/albums.html` | Frontend voor `app.py`: sidebar met albums, Leaflet-kaart, zoekbalk |
 | `apply_locations.swift` | Leest `data/confirmed_locations.json` en schrijft GPS via PhotoKit terug naar Foto's-bibliotheek |
-| `foto_tagger.py` | Voegt sleutelwoorden toe aan alle foto's: `jaar:`, `maand:`, `camera:`, `stad:`, `land:` |
+| `foto_tagger.py` | Voegt sleutelwoorden toe aan alle foto's: `jaar:`, `maand:`, `camera:`, `stad:`, `land:` — batch-verwerking (500/aanroep), hervatbaar |
 | `analyse_albums.py` | Droogloop: overzicht albums met foto's zonder GPS |
 | `analyse_locaties.py` | Droogloop: hoeveel foto's zonder GPS zijn oplosbaar via tijdvenster-interpolatie |
 | `analyse_gezichten.py` | Analyse: foto's met onbekende gezichten (`_UNKNOWN_`) naast bekende personen |
 | `data/confirmed_locations.json` | Opgeslagen locatiekeuzes per album (niet in git) |
+| `data/voortgang.json` | Verwerkte UUIDs voor hervatbaar draaien van `foto_tagger.py` (niet in git) |
 
 ## Dependencies
 
@@ -46,15 +47,18 @@ swift apply_locations.swift
 
 # Sleutelwoorden toevoegen (droogloop eerst)
 python3 foto_tagger.py --droogloop --limiet 20
-python3 foto_tagger.py
+python3 foto_tagger.py                    # verwerkt alles; hervat automatisch na onderbreking
+python3 foto_tagger.py --herstel          # opnieuw beginnen (wist voortgang)
+python3 foto_tagger.py --batch-grootte 200  # kleinere batches bij verbindingsproblemen
 ```
 
 ## Architectuurkeuzes
 
 - **PhotoKit (Swift) voor GPS-schrijven** — de enige betrouwbare API voor het aanpassen van Foto's-metadata. osxphotos heeft geen schrijf-API voor GPS.
-- **AppleScript voor keywords** — werkt goed voor sleutelwoorden; PhotoKit heeft geen keywords-API voor assets.
+- **Batch-AppleScript voor keywords** — PhotoKit heeft geen keywords-API. Eén `osascript`-aanroep per foto geeft bij 37k foto's verbindingsfouten (`-2700`). `foto_tagger.py` verwerkt daarom 500 foto's per aanroep in één `tell application "Photos"` blok; resultaten worden via een temp-bestand teruggegeven.
+- **Voortgangsopslag in `data/voortgang.json`** — `foto_tagger.py` slaat verwerkte UUIDs op na elke batch en hervat automatisch na een onderbreking.
 - **Nominatim (OpenStreetMap)** — privacyvriendelijk, geen API-sleutel, rate limit 1 req/sec.
-- **`data/confirmed_locations.json` staat niet in git** — bevat persoonlijke locatiedata.
+- **`data/confirmed_locations.json` en `data/voortgang.json` staan niet in git** — bevatten persoonlijke locatie- en bibliotheekdata.
 
 ## Vereiste macOS-machtigingen
 
@@ -65,4 +69,3 @@ Systeeminstellingen → Privacy & Beveiliging → Volledige schijftoegang → Te
 
 - GPS-interpolatie implementeren (zie `analyse_locaties.py` — al geanalyseerd, nog niet gebouwd)
 - Slimme albums aanmaken op basis van de nieuwe sleutelwoorden
-- `foto_tagger.py` uitbreiden met voortgangsopslag zodat hij hervatbaar is na onderbreking

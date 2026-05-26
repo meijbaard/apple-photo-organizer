@@ -43,9 +43,22 @@ Voegt automatisch toe aan elke foto:
 # Droogloop (schrijft niets)
 python3 foto_tagger.py --droogloop --limiet 20
 
-# Verwerk alles (~2–6 uur voor 37k foto's)
+# Verwerk alles (~1–2 uur voor 37k foto's)
 python3 foto_tagger.py
+
+# Na onderbreking: hervat automatisch via data/voortgang.json
+python3 foto_tagger.py
+
+# Opnieuw beginnen (wis voortgang)
+python3 foto_tagger.py --herstel
+
+# Bij instabiele verbinding: kleinere batches
+python3 foto_tagger.py --batch-grootte 200
 ```
+
+Verwerking gaat in batches van 500 foto's per `osascript`-aanroep. De Foto's-verbinding blijft daardoor stabiel en het dock-icoon springt niet meer bij elke foto.
+
+Voortgang wordt opgeslagen in `data/voortgang.json`. Bij onderbreking (Ctrl+C, crash) gaat de volgende run verder waar de vorige stopte.
 
 Maak daarna slimme albums in Foto's: **Bestand → Nieuw slim album → Trefwoord bevat `stad:Amsterdam`**.
 
@@ -92,13 +105,14 @@ Apple Photo Organizer/
 ├── templates/
 │   └── albums.html             # Frontend voor de webapp
 └── data/
-    └── confirmed_locations.json  # Opgeslagen locatiekeuzes (niet in git)
+    ├── confirmed_locations.json  # Opgeslagen locatiekeuzes (niet in git)
+    └── voortgang.json            # Verwerkte UUIDs voor hervatbaar draaien (niet in git)
 ```
 
 ## Technische keuzes
 
 **Waarom Swift voor GPS?** PhotoKit is de enige betrouwbare API om Foto's-metadata aan te passen. osxphotos heeft geen schrijf-API voor GPS-coördinaten.
 
-**Waarom AppleScript voor sleutelwoorden?** PhotoKit biedt geen keywords-API voor assets. AppleScript werkt stabiel via `osascript`.
+**Waarom batch-AppleScript voor sleutelwoorden?** PhotoKit biedt geen keywords-API voor assets. Een enkelvoudige `osascript`-aanroep per foto geeft bij 37k foto's verbindingsfouten (`-2700`). Door 500 foto's per aanroep te verwerken in één `tell application "Photos"` blok, blijft de verbinding stabiel. Resultaten worden via een temp-bestand teruggegeven zodat ook foutmeldingen per foto betrouwbaar overkomen.
 
 **Waarom Nominatim?** Privacyvriendelijk (OpenStreetMap), gratis, geen API-sleutel. Rate limit: 1 verzoek/seconde — vandaar de verwerkingstijd bij grote bibliotheken.
