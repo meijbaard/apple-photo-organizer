@@ -23,3 +23,5 @@ venv/
 
 # Lokale Claude-instellingen
 .claude/settings.local.json
+
+graphify-out/
